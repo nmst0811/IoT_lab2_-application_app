@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>ムービングライトもどき</title>
+    <style>
+        body { font-family: sans-serif; max-width: 500px; margin: 30px auto; padding: 20px; border: 1px solid #ccc; border-radius: 8px; }
+        .block { margin-bottom: 25px; padding: 15px; background: #f9f9f9; border-radius: 5px; }
+        .fader-grid { display: flex; gap: 30px; flex-wrap: wrap; margin-top: 15px; justify-content: center; }
+        .fader-container { display: flex; flex-direction: column; align-items: center; justify-content: space-between; width: 140px; height: 260px; padding: 10px 0; }
+        label { font-weight: bold; margin-bottom: 5px; text-align: center; }
+        input[type="range"] { width: 180px; }
+        .vertical-fader {
+            writing-mode: vertical-lr;
+            direction: rtl;
+            -webkit-appearance: slider-vertical;
+            appearance: slider-vertical;
+            width: 28px;
+            height: 180px;
+            margin: 10px 0;
+        }
+        .fader-val { text-align: center; font-size: 0.9em; color: #555; }
+        button { padding: 10px 20px; font-size: 1em; cursor: pointer; border: none; border-radius: 4px; background: #007bff; color: white; }
+        button.active { background: #28a745; }
+    </style>
+</head>
+<body>
+
+    <h1>ムービングライトもどき</h1>
+
+    <div class="block">
+        <h3>システムモード設定</h3>
+        <button id="btn-mode1" onclick="changeMode(1)">モード1: Web調光卓</button>
+        <button id="btn-mode2" onclick="changeMode(2)">モード2: 自動追従</button>
+    </div>
+
+    <div class="block" id="manual-panel">
+        <h3>モード1: フェーダーコントロール</h3>
+        
+        <div class="fader-grid">
+        <div class="fader-container">
+            <label for="pan-fader">パン角度 (サーボモーター)</label>
+            <input type="range" id="pan-fader" class="vertical-fader" min="0" max="180" value="{{ pan }}" oninput="sendControl()">
+            <div class="fader-val"><span id="pan-val">{{ pan }}</span> 度</div>
+        </div>
+
+        <div class="fader-container">
+            <label for="bright-fader">調光 (LED輝度)</label>
+            <input type="range" id="bright-fader" class="vertical-fader" min="0" max="100" value="{{ brightness }}" oninput="sendControl()">
+            <div class="fader-val"><span id="bright-val">{{ brightness }}</span> %</div>
+        </div>
+        </div>
+    </div>
+
+    <script>
+        let activeMode = Number('{{ mode }}');
+        let initialPan = Number('{{ pan }}');
+        let initialBrightness = Number('{{ brightness }}');
+
+        // 起動時のボタン状態初期化
+        updateModeUI(activeMode);
+
+        function changeMode(mode) {
+            fetch('/api/set_mode', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mode: mode })
+            })
+            .then(res => res.json())
+            .then(data => {
+                activeMode = data.mode;
+                updateModeUI(activeMode);
+            });
+        }
+
+        function updateModeUI(mode) {
+            const btn1 = document.getElementById('btn-mode1');
+            const btn2 = document.getElementById('btn-mode2');
+            const panFader = document.getElementById('pan-fader');
+            const brightFader = document.getElementById('bright-fader');
+
+            if (mode === 1) {
+                btn1.className = 'active';
+                btn2.className = '';
+                panFader.disabled = false;
+                brightFader.disabled = false;
+            } else {
+                btn1.className = '';
+                btn2.className = 'active';
+                panFader.disabled = true;
+                brightFader.disabled = true;
+            }
+        }
+
+        function sendControl() {
+            if (activeMode !== 1) return;
+
+            const pan = document.getElementById('pan-fader').value;
+            const brightness = document.getElementById('bright-fader').value;
+
+            // 表示数値のリアルタイム書き換え
+            document.getElementById('pan-val').innerText = pan;
+            document.getElementById('bright-val').innerText = brightness;
+
+            // ラズパイのFlask APIへフェーダー値をポスト送信
+            fetch('/api/control', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ pan: pan, brightness: brightness })
+            });
+        }
+    </script>
+</body>
+</html>
